@@ -1,0 +1,354 @@
+:root {
+  color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #233247;
+  background: #f3f6fa;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --navy: #19304b;
+  --blue: #3c74b6;
+  --muted: #6d7b8d;
+  --line: #e2e8f0;
+  --green: #27835e;
+  --red: #c45d4d;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  min-width: 320px;
+  margin: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+
+.topbar {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding: 10px max(20px, calc((100vw - 1060px) / 2));
+  color: #fff;
+  background: var(--navy);
+  box-shadow: 0 2px 12px #11243a22;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  font-size: 19px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.brand-mark {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 11px;
+  color: var(--navy);
+  background: #efb44b;
+  font-size: 19px;
+}
+
+.local-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #dce8f6;
+  font-size: 12px;
+}
+
+.local-badge span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #66d39a;
+}
+
+.app-shell {
+  width: min(100% - 32px, 1060px);
+  min-height: calc(100dvh - 116px);
+  margin: 22px auto 0;
+}
+
+.tabs {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar { display: none; }
+
+.tab {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.tab.active {
+  color: #fff;
+  background: var(--navy);
+}
+
+.page-heading {
+  margin: 27px 0 19px;
+}
+
+h1 {
+  margin: 0;
+  color: var(--navy);
+  font-size: clamp(24px, 5vw, 31px);
+  letter-spacing: -.5px;
+}
+
+.subtitle {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.grid {
+  display: grid;
+  gap: 14px;
+}
+
+.summary-grid {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+.card, .panel {
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 3px 14px #223a5510;
+}
+
+.summary-card {
+  min-height: 122px;
+  padding: 17px 18px;
+  border-left: 4px solid var(--accent, var(--blue));
+}
+
+.summary-label {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.summary-value {
+  display: block;
+  margin-top: 15px;
+  color: var(--navy);
+  font-size: 23px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel {
+  margin-top: 17px;
+  padding: 19px;
+}
+
+.panel h2 {
+  margin: 0 0 14px;
+  color: var(--navy);
+  font-size: 17px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.field {
+  display: grid;
+  gap: 7px;
+  color: #48586b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field input, .field select, .month-control input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #d5deea;
+  border-radius: 10px;
+  outline: none;
+  color: #233247;
+  background: #fff;
+}
+
+.field input:focus, .field select:focus, .month-control input:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #3c74b622;
+}
+
+.money-input { text-align: right; font-variant-numeric: tabular-nums; }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  color: #fff;
+  background: var(--blue);
+  font-weight: 700;
+}
+
+.button:hover { filter: brightness(.95); }
+.button.secondary { color: var(--navy); background: #e9f0f8; }
+.button.danger { background: #b94f45; }
+
+.form-total {
+  margin-left: auto;
+  color: var(--navy);
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.form-error {
+  margin: 12px 0 0;
+  color: #a63e35;
+  font-size: 13px;
+}
+
+.notice {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid #c5e8d2;
+  border-radius: 10px;
+  color: #1e6845;
+  background: #effaf3;
+  font-size: 14px;
+}
+
+.notice.error {
+  border-color: #efc7c2;
+  color: #9c3d34;
+  background: #fff3f1;
+}
+
+.pocket-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+
+.pocket-card {
+  padding: 17px;
+}
+
+.pocket-card span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pocket-card strong {
+  display: block;
+  margin-top: 12px;
+  color: var(--navy);
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+th, td {
+  padding: 12px 13px;
+  border-bottom: 1px solid #edf0f4;
+  white-space: nowrap;
+}
+
+th {
+  color: #617185;
+  background: #f8fafc;
+  font-weight: 700;
+}
+
+tbody tr:last-child td { border-bottom: 0; }
+.amount-in { color: var(--green); font-weight: 700; }
+.amount-out { color: var(--red); font-weight: 700; }
+.empty-state { padding: 24px; color: var(--muted); text-align: center; }
+
+.month-control {
+  display: flex;
+  width: min(100%, 240px);
+  flex-direction: column;
+  gap: 7px;
+  margin: 0 0 15px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.backup-note {
+  padding: 14px;
+  border-radius: 11px;
+  color: #46596f;
+  background: #f1f6fc;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.footer {
+  padding: 20px 16px calc(22px + env(safe-area-inset-bottom));
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .topbar { min-height: 58px; padding: 9px 16px; }
+  .brand { font-size: 17px; }
+  .local-badge { font-size: 11px; }
+  .app-shell { width: min(100% - 22px, 1060px); margin-top: 12px; }
+  .tab { min-height: 40px; padding: 0 12px; font-size: 13px; }
+  .page-heading { margin-top: 22px; }
+  .panel { padding: 15px; }
+  .form-total { width: 100%; margin-left: 0; }
+  .actions .button { width: 100%; }
+  th, td { padding: 11px 10px; }
+}
