@@ -293,6 +293,16 @@ h1 {
 .button:hover { filter: brightness(.95); }
 .button.secondary { color: var(--navy); background: #e9f0f8; }
 .button.danger { background: #b94f45; }
+.button:disabled { cursor: not-allowed; opacity: .55; }
+
+.history-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.history-actions .subtitle { margin: 0; }
 
 .form-total {
   margin-left: auto;
@@ -414,6 +424,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .entry-group { padding: 13px; }
   .entry-totals { gap: 7px; padding: 12px 10px; }
   .entry-totals strong { font-size: 14px; }
+  .history-actions { align-items: stretch; flex-direction: column; }
   .actions .button { width: 100%; }
   th, td { padding: 11px 10px; }
 }

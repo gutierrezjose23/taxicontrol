@@ -16,4 +16,5 @@ La vista previa con `python -m http.server` sirve para probarla en una computado
 - Los datos se guardan en el almacenamiento local del navegador de cada dispositivo. No se envían a otras personas ni se sincronizan entre teléfonos.
 - Descarga respaldos periódicamente desde **Respaldo**. Al cambiar de teléfono o dirección web, importa el archivo allí.
 - También se puede importar el archivo `movimientos.txt` que genera la versión Java de escritorio.
+- En **Historial** puedes eliminar todos los movimientos; se pedirán confirmación y los saldos volverán a cero. El sueldo objetivo se conserva.
 - Borrar los datos del sitio o del navegador puede eliminar el historial local.

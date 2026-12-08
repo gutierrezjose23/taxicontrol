@@ -250,7 +250,12 @@ function renderHistory() {
         <thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th><th>Ingreso</th><th>Gasto</th></tr></thead>
         <tbody>${movementRows(state.movements)}</tbody>
       </table>
-    </div>`;
+    </div>
+    <section class="panel history-actions">
+      <p class="subtitle">Eliminar los movimientos también reinicia los saldos de Taxi y Colectivo. Tu sueldo objetivo se conservará.</p>
+      <button class="button danger" type="button" id="clear-history"
+        ${state.movements.length ? "" : "disabled"}>Eliminar todo el historial</button>
+    </section>`;
 }
 
 function renderReports() {
@@ -428,6 +433,21 @@ function handleAssignSalary() {
     : `Se asignaron ${money(amount)} a tu sueldo personal.`);
 }
 
+function handleClearHistory() {
+  if (!state.movements.length) {
+    showNotice("No hay movimientos en el historial.", true);
+    return;
+  }
+  const confirmed = window.confirm(
+    "¿Eliminar todo el historial? Se borrarán ingresos, gastos, transferencias y saldos de Taxi y Colectivo. Esta acción no se puede deshacer. Descarga un respaldo antes si quieres conservarlos.",
+  );
+  if (!confirmed) return;
+  commit(
+    { ...state, movements: [] },
+    "Se eliminó todo el historial. El sueldo objetivo se conservó.",
+  );
+}
+
 function parseBackup(text) {
   try {
     const parsed = JSON.parse(text);
@@ -483,6 +503,7 @@ view.addEventListener("click", (event) => {
   }
   if (event.target.closest("#assign-salary")) handleAssignSalary();
   if (event.target.closest("#export-backup")) exportBackup();
+  if (event.target.closest("#clear-history")) handleClearHistory();
 });
 
 document.querySelector(".mode-toggle").addEventListener("click", (event) => {
