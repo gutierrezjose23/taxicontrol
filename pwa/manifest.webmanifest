@@ -1,7 +1,7 @@
 {
-  "name": "TaxiControl",
-  "short_name": "TaxiControl",
-  "description": "Control local de ingresos, gastos y bolsillos de taxi.",
+  "name": "JAGE | Taxi y Colectivo",
+  "short_name": "JAGE",
+  "description": "Control sencillo de ingresos y gastos para Taxi y Colectivo.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",

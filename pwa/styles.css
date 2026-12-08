@@ -59,19 +59,29 @@ button { cursor: pointer; }
   font-size: 19px;
 }
 
-.local-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: #dce8f6;
-  font-size: 12px;
+.mode-toggle {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #ffffff30;
+  border-radius: 12px;
+  background: #ffffff12;
 }
 
-.local-badge span {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #66d39a;
+.mode-option {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  color: #dce8f6;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.mode-option.active {
+  color: var(--navy);
+  background: #efb44b;
 }
 
 .app-shell {
@@ -181,6 +191,57 @@ h1 {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 14px;
 }
+
+.entry-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.entry-group {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #fbfcfe;
+}
+
+.entry-group h2 {
+  margin: 0 0 14px;
+  font-size: 17px;
+}
+
+.income-group h2 { color: var(--green); }
+.expense-group h2 { color: var(--red); }
+
+.entry-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+  padding: 15px;
+  border-radius: 12px;
+  background: #f1f6fc;
+}
+
+.entry-totals div {
+  display: grid;
+  gap: 6px;
+}
+
+.entry-totals span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.entry-totals strong {
+  color: var(--navy);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.entry-totals .net-total strong { color: var(--blue); }
+.entry-totals .net-total.negative strong { color: var(--red); }
 
 .field {
   display: grid;
@@ -343,12 +404,16 @@ tbody tr:last-child td { border-bottom: 0; }
 @media (max-width: 600px) {
   .topbar { min-height: 58px; padding: 9px 16px; }
   .brand { font-size: 17px; }
-  .local-badge { font-size: 11px; }
+  .brand-mark { width: 32px; height: 32px; }
+  .mode-option { min-height: 34px; padding: 0 9px; font-size: 12px; }
   .app-shell { width: min(100% - 22px, 1060px); margin-top: 12px; }
   .tab { min-height: 40px; padding: 0 12px; font-size: 13px; }
   .page-heading { margin-top: 22px; }
   .panel { padding: 15px; }
-  .form-total { width: 100%; margin-left: 0; }
+  .entry-groups { grid-template-columns: 1fr; gap: 12px; }
+  .entry-group { padding: 13px; }
+  .entry-totals { gap: 7px; padding: 12px 10px; }
+  .entry-totals strong { font-size: 14px; }
   .actions .button { width: 100%; }
   th, td { padding: 11px 10px; }
 }

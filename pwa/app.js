@@ -16,9 +16,12 @@ import {
 
 const view = document.querySelector("#view");
 const notice = document.querySelector("#notice");
-const tabs = [...document.querySelectorAll("[data-tab]")];
+const tabs = [...document.querySelectorAll(".tabs [data-tab]")];
+const modeButtons = [...document.querySelectorAll("[data-mode]")];
+const MODE_STORAGE_KEY = "taxicontrol.mode.v1";
 let activeTab = "inicio";
 let state;
+let mode = "taxi";
 let loadError = "";
 
 function localDate(date = new Date()) {
@@ -30,6 +33,10 @@ function localDate(date = new Date()) {
 
 function currentMonth() {
   return localDate().slice(0, 7);
+}
+
+function modeName() {
+  return mode === "colectivo" ? "Colectivo" : "Taxi";
 }
 
 function money(cents) {
@@ -63,6 +70,19 @@ function load() {
     loadError = `No se pudieron leer los datos guardados: ${error.message}`;
     showNotice(`${loadError} No se guardarán cambios para proteger el historial.`, true);
     return createInitialState();
+  }
+}
+
+function loadMode() {
+  try {
+    const stored = localStorage.getItem(MODE_STORAGE_KEY);
+    if (!stored || stored === "taxi" || stored === "colectivo") return stored || "taxi";
+    showNotice("La modalidad guardada no es válida. Se usará Taxi.", true);
+    return "taxi";
+  } catch (error) {
+    if (!loadError) loadError = `No se pudo leer la modalidad: ${error.message}`;
+    showNotice(`${loadError} No se guardarán cambios para proteger los datos.`, true);
+    return "taxi";
   }
 }
 
@@ -100,7 +120,7 @@ function renderHome() {
   const assigned = pocketBalance(state.movements, "Sueldo personal");
   const maintenance = pocketBalance(state.movements, "Mantenimiento");
   const operational = pocketBalance(state.movements, "Dinero operativo");
-  return `${pageHeading("Resumen de hoy", "Registra y consulta tus movimientos desde este dispositivo.")}
+  return `${pageHeading(`Resumen de ${modeName()}`, "Anota lo que recibes y gastas; tus totales se calculan automáticamente.")}
     <div class="grid summary-grid">
       ${summaryCard("Ingresos de hoy", income, "#27835e")}
       ${summaryCard("Gastos de hoy", expenses, "#c45d4d")}
@@ -110,36 +130,47 @@ function renderHome() {
       ${summaryCard("Dinero operativo", operational, "#388099")}
     </div>
     <section class="panel">
-      <h2>Accesos rápidos</h2>
-      <p class="subtitle">Los ingresos y gastos se guardan con la fecha de hoy.</p>
+      <h2>¿Qué deseas hacer?</h2>
+      <p class="subtitle">Registra tus ingresos y gastos juntos en una sola pantalla.</p>
       <div class="actions">
-        <button class="button" type="button" data-tab="ingresos">Registrar ingresos</button>
-        <button class="button secondary" type="button" data-tab="gastos">Registrar gastos</button>
+        <button class="button" type="button" data-tab="registro">Registrar movimientos</button>
         <button class="button secondary" type="button" data-tab="historial">Ver historial</button>
       </div>
     </section>`;
 }
 
-function renderEntryForm(kind, categories) {
-  const isIncome = kind === "Ingreso";
-  const title = isIncome ? "Registrar ingresos" : "Registrar gastos";
-  const caption = isIncome
-    ? "Agrega los ingresos recibidos hoy."
-    : "Agrega los gastos realizados hoy.";
-  const rows = categories.map((category, index) => `
+function entryFields(categories, kind) {
+  return categories.map((category, index) => `
     <label class="field">
       ${escapeHtml(category)}
-      <input class="money-input entry-amount" name="amount-${index}"
-        data-category="${escapeHtml(category)}" type="text" inputmode="decimal"
-        autocomplete="off" placeholder="0.00" value="0.00" aria-label="${escapeHtml(category)}">
+      <input class="money-input entry-amount" name="${kind}-${index}"
+        data-kind="${kind}" data-category="${escapeHtml(category)}"
+        type="text" inputmode="decimal" autocomplete="off"
+        placeholder="0.00" value="0.00" aria-label="${escapeHtml(category)}">
     </label>`).join("");
-  return `${pageHeading(title, caption)}
-    <form class="panel" id="entry-form" data-kind="${kind}">
-      <div class="form-grid">${rows}</div>
+}
+
+function renderEntryForm() {
+  return `${pageHeading("Registrar movimientos", "Escribe los montos. El resumen se actualizará automáticamente.")}
+    <form class="panel" id="entry-form">
+      <div class="entry-groups">
+        <section class="entry-group income-group">
+          <h2>Ingresos de hoy</h2>
+          <div class="form-grid">${entryFields(INCOME_CATEGORIES, "Ingreso")}</div>
+        </section>
+        <section class="entry-group expense-group">
+          <h2>Gastos de hoy</h2>
+          <div class="form-grid">${entryFields(EXPENSE_CATEGORIES, "Gasto")}</div>
+        </section>
+      </div>
+      <section class="entry-totals" aria-live="polite">
+        <div><span>Ingresos</span><strong id="entry-income-total">${money(0)}</strong></div>
+        <div><span>Gastos</span><strong id="entry-expense-total">${money(0)}</strong></div>
+        <div class="net-total"><span>Te queda</span><strong id="entry-net-total">${money(0)}</strong></div>
+      </section>
       <p class="form-error" id="form-error" hidden></p>
       <div class="actions">
-        <button class="button" type="submit">Guardar ${isIncome ? "ingresos" : "gastos"}</button>
-        <span class="form-total">Total: <span id="entry-total">${money(0)}</span></span>
+        <button class="button" type="submit">Guardar movimientos de hoy</button>
       </div>
     </form>`;
 }
@@ -269,10 +300,15 @@ function renderBackup() {
 
 function render() {
   tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === activeTab));
+  modeButtons.forEach((button) => {
+    const selected = button.dataset.mode === mode;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+  document.title = `JAGE | ${modeName()}`;
   const pages = {
     inicio: renderHome,
-    ingresos: () => renderEntryForm("Ingreso", INCOME_CATEGORIES),
-    gastos: () => renderEntryForm("Gasto", EXPENSE_CATEGORIES),
+    registro: renderEntryForm,
     bolsillos: renderPockets,
     historial: renderHistory,
     reportes: renderReports,
@@ -282,7 +318,7 @@ function render() {
 }
 
 function switchTab(tab) {
-  if (!["inicio", "ingresos", "gastos", "bolsillos", "historial", "reportes", "respaldo"].includes(tab)) {
+  if (!["inicio", "registro", "bolsillos", "historial", "reportes", "respaldo"].includes(tab)) {
     return;
   }
   activeTab = tab;
@@ -302,11 +338,10 @@ function showFormError(message) {
 
 function handleEntry(form) {
   try {
-    const kind = form.dataset.kind;
-    const isIncome = kind === "Ingreso";
     const entries = [...form.querySelectorAll(".entry-amount")].map((input) => ({
+      kind: input.dataset.kind,
       description: input.dataset.category,
-      amount: parseAmount(input.value),
+      amount: input.value.trim() ? parseAmount(input.value) : 0,
     })).filter((entry) => entry.amount > 0);
     if (!entries.length) throw new Error("Ingresa al menos un monto mayor que cero.");
 
@@ -314,16 +349,16 @@ function handleEntry(form) {
       ...state,
       movements: [...state.movements, ...entries.map((entry) => ({
         date: localDate(),
-        type: kind,
+        type: entry.kind,
         description: entry.description,
-        income: isIncome ? entry.amount : 0,
-        expense: isIncome ? 0 : entry.amount,
+        income: entry.kind === "Ingreso" ? entry.amount : 0,
+        expense: entry.kind === "Gasto" ? entry.amount : 0,
         origin: null,
         destination: null,
         amount: 0,
       }))],
     };
-    commit(next, `${isIncome ? "Ingresos" : "Gastos"} guardados.`);
+    commit(next, "Movimientos guardados. Tus totales ya están actualizados.");
   } catch (error) {
     showFormError(error.message);
   }
@@ -450,6 +485,20 @@ view.addEventListener("click", (event) => {
   if (event.target.closest("#export-backup")) exportBackup();
 });
 
+document.querySelector(".mode-toggle").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-mode]");
+  if (!button || button.dataset.mode === mode) return;
+  try {
+    if (loadError) throw new Error(loadError);
+    localStorage.setItem(MODE_STORAGE_KEY, button.dataset.mode);
+    mode = button.dataset.mode;
+    render();
+    showNotice(`Modo ${modeName()} activado. El historial y los saldos se comparten.`);
+  } catch (error) {
+    showNotice(`No se pudo cambiar de modalidad: ${error.message}`, true);
+  }
+});
+
 view.addEventListener("submit", (event) => {
   event.preventDefault();
   if (event.target.id === "entry-form") handleEntry(event.target);
@@ -459,14 +508,44 @@ view.addEventListener("submit", (event) => {
 
 view.addEventListener("input", (event) => {
   if (!event.target.classList.contains("entry-amount")) return;
-  const inputs = [...view.querySelectorAll(".entry-amount")];
-  try {
-    const total = inputs.reduce((sum, input) => sum + parseAmount(input.value), 0);
-    view.querySelector("#entry-total").textContent = money(total);
-  } catch {
-    view.querySelector("#entry-total").textContent = "Revisa los montos";
+  updateEntryTotals();
+});
+
+view.addEventListener("focusin", (event) => {
+  if (event.target.classList.contains("entry-amount") && event.target.value === "0.00") {
+    event.target.value = "";
+    updateEntryTotals();
   }
 });
+
+view.addEventListener("focusout", (event) => {
+  if (event.target.classList.contains("entry-amount") && !event.target.value.trim()) {
+    event.target.value = "0.00";
+    updateEntryTotals();
+  }
+});
+
+function updateEntryTotals() {
+  const inputs = [...view.querySelectorAll(".entry-amount")];
+  try {
+    const totalFor = (kind) => inputs
+      .filter((input) => input.dataset.kind === kind)
+      .reduce((sum, input) => (
+        sum + (input.value.trim() ? parseAmount(input.value) : 0)
+      ), 0);
+    const income = totalFor("Ingreso");
+    const expenses = totalFor("Gasto");
+    view.querySelector("#entry-income-total").textContent = money(income);
+    view.querySelector("#entry-expense-total").textContent = money(expenses);
+    view.querySelector("#entry-net-total").textContent = money(income - expenses);
+    view.querySelector(".net-total").classList.toggle("negative", income < expenses);
+  } catch {
+    view.querySelector("#entry-income-total").textContent = "Revisa los montos";
+    view.querySelector("#entry-expense-total").textContent = "Revisa los montos";
+    view.querySelector("#entry-net-total").textContent = "—";
+    view.querySelector(".net-total").classList.remove("negative");
+  }
+}
 
 view.addEventListener("change", (event) => {
   if (event.target.id === "report-month" && event.target.value) {
@@ -490,6 +569,7 @@ document.querySelector(".tabs").addEventListener("click", (event) => {
 });
 
 state = load();
+mode = loadMode();
 render();
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch((error) => {
