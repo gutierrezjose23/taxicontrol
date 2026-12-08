@@ -25,8 +25,66 @@ export const EXPENSE_CATEGORIES = [
 
 export const STORAGE_KEY = "taxicontrol.local.v1";
 
+export const MAINTENANCE_SERVICES = [
+  "Cambio de aceite",
+  "Cambio de bujías",
+  "Mantenimiento mayor",
+  "Otro",
+];
+
+export const SERVICE_REMINDER_DEFINITIONS = [
+  { id: "oil", label: "Cambio de aceite", daysFromToday: 18 },
+  { id: "spark-plugs", label: "Cambio de bujías", monthsFromToday: 2 },
+  { id: "major", label: "Mantenimiento mayor", daysFromToday: 45 },
+];
+
+function localIsoDate(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function addDays(isoDate, days) {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return localIsoDate(new Date(year, month - 1, day + days));
+}
+
+function addMonths(isoDate, months) {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const lastDay = new Date(year, month - 1 + months + 1, 0).getDate();
+  return localIsoDate(new Date(year, month - 1 + months, Math.min(day, lastDay)));
+}
+
+export function isValidIsoDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year
+    && date.getUTCMonth() === month - 1
+    && date.getUTCDate() === day;
+}
+
+export function suggestedMaintenanceReminders(referenceDate = new Date()) {
+  const today = localIsoDate(referenceDate);
+  return SERVICE_REMINDER_DEFINITIONS.map((definition) => ({
+    id: definition.id,
+    label: definition.label,
+    dueDate: definition.monthsFromToday
+      ? addMonths(today, definition.monthsFromToday)
+      : addDays(today, definition.daysFromToday),
+  }));
+}
+
 export function createInitialState() {
-  return { salaryTarget: 10000, movements: [] };
+  return {
+    salaryTarget: 10000,
+    movements: [],
+    maintenance: [],
+    maintenanceReminders: suggestedMaintenanceReminders(),
+    maintenanceRemindersConfigured: false,
+    vehicle: null,
+  };
 }
 
 export function parseAmount(value, { allowZero = true } = {}) {
@@ -60,6 +118,23 @@ export function validateState(value) {
     throw new Error("El archivo no contiene un respaldo válido de TaxiControl.");
   }
   const salaryTarget = amountToCents(value.salaryTarget);
+  let vehicle = null;
+  if (value.vehicle !== undefined && value.vehicle !== null) {
+    if (typeof value.vehicle !== "object" || Array.isArray(value.vehicle)) {
+      throw new Error("Los datos del vehículo no son válidos.");
+    }
+    const brand = typeof value.vehicle.brand === "string" ? value.vehicle.brand.trim() : "";
+    const initialOdometer = value.vehicle.initialOdometer ?? null;
+    const registeredAt = value.vehicle.registeredAt ?? null;
+    if (!brand || brand.length > 60
+      || (initialOdometer !== null
+        && (!Number.isSafeInteger(initialOdometer) || initialOdometer < 0))
+      || (registeredAt !== null && !isValidIsoDate(registeredAt))
+      || (initialOdometer !== null && registeredAt === null)) {
+      throw new Error("Los datos del vehículo no son válidos.");
+    }
+    vehicle = { brand, initialOdometer, registeredAt };
+  }
   const movements = value.movements.map((movement) => {
     if (!movement || typeof movement !== "object"
       || !/^\d{4}-\d{2}-\d{2}$/.test(movement.date)
@@ -95,7 +170,56 @@ export function validateState(value) {
       amount,
     };
   });
-  return { salaryTarget, movements };
+
+  if (value.maintenance !== undefined && !Array.isArray(value.maintenance)) {
+    throw new Error("El respaldo contiene un historial de mantenimiento inválido.");
+  }
+  const maintenance = (value.maintenance || []).map((record) => {
+    if (!record || typeof record !== "object"
+      || typeof record.id !== "string" || !record.id
+      || !isValidIsoDate(record.date)
+      || !MAINTENANCE_SERVICES.includes(record.service)
+      || !Number.isSafeInteger(record.odometer) || record.odometer < 0
+      || typeof record.notes !== "string") {
+      throw new Error("El respaldo contiene un registro de mantenimiento inválido.");
+    }
+    return {
+      id: record.id,
+      date: record.date,
+      service: record.service,
+      odometer: record.odometer,
+      notes: record.notes,
+    };
+  });
+
+  if (value.maintenanceReminders !== undefined
+    && !Array.isArray(value.maintenanceReminders)) {
+    throw new Error("El respaldo contiene fechas de mantenimiento inválidas.");
+  }
+  const reminderDefaults = suggestedMaintenanceReminders();
+  const reminderSource = value.maintenanceReminders || [];
+  if (value.maintenanceRemindersConfigured !== undefined
+    && typeof value.maintenanceRemindersConfigured !== "boolean") {
+    throw new Error("La configuración de avisos de mantenimiento no es válida.");
+  }
+  const maintenanceReminders = SERVICE_REMINDER_DEFINITIONS.map((definition, index) => {
+    const saved = reminderSource.find((reminder) => reminder?.id === definition.id);
+    const dueDate = saved ? saved.dueDate : reminderDefaults[index].dueDate;
+    if (typeof dueDate !== "string" || (dueDate !== "" && !isValidIsoDate(dueDate))) {
+      throw new Error(`La fecha para ${definition.label} no es válida.`);
+    }
+    return { id: definition.id, label: definition.label, dueDate };
+  });
+  const maintenanceRemindersConfigured = value.maintenanceRemindersConfigured
+    ?? reminderSource.some((reminder) => typeof reminder?.dueDate === "string" && reminder.dueDate);
+  return {
+    salaryTarget,
+    movements,
+    maintenance,
+    maintenanceReminders,
+    maintenanceRemindersConfigured,
+    vehicle,
+  };
 }
 
 export function calculateIncome(movements, date = null) {

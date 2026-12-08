@@ -4,25 +4,33 @@ import {
   createInitialState,
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
+  isValidIsoDate,
+  MAINTENANCE_SERVICES,
   monthlyTotals,
   parseAmount,
   parseLegacyText,
   POCKETS,
   pocketBalance,
   salaryAssignable,
+  SERVICE_REMINDER_DEFINITIONS,
   STORAGE_KEY,
+  suggestedMaintenanceReminders,
   validateState,
 } from "./model.mjs";
+import { createMaintenanceCalendar } from "./calendar.mjs";
 
 const view = document.querySelector("#view");
 const notice = document.querySelector("#notice");
 const tabs = [...document.querySelectorAll(".tabs [data-tab]")];
-const modeButtons = [...document.querySelectorAll("[data-mode]")];
+const quickActions = document.querySelector("#quick-actions");
+const fabMenu = document.querySelector("#fab-menu");
+const fabToggle = document.querySelector("#fab-toggle");
 const MODE_STORAGE_KEY = "taxicontrol.mode.v1";
 let activeTab = "inicio";
 let state;
 let mode = "taxi";
 let loadError = "";
+let fabMenuOpen = false;
 
 function localDate(date = new Date()) {
   const year = date.getFullYear();
@@ -65,7 +73,11 @@ function showNotice(message, isError = false) {
 function load() {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    return stored ? validateState(JSON.parse(stored)) : createInitialState();
+    const loaded = stored ? validateState(JSON.parse(stored)) : createInitialState();
+    if (!loaded.maintenanceRemindersConfigured) {
+      loaded.maintenanceReminders = suggestedMaintenanceReminders();
+    }
+    return loaded;
   } catch (error) {
     loadError = `No se pudieron leer los datos guardados: ${error.message}`;
     showNotice(`${loadError} No se guardarán cambios para proteger el historial.`, true);
@@ -89,12 +101,15 @@ function loadMode() {
 function commit(nextState, message) {
   try {
     if (loadError) throw new Error(loadError);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
-    state = nextState;
+    const validated = validateState(nextState);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(validated));
+    state = validated;
     render();
     showNotice(message);
+    return true;
   } catch (error) {
     showNotice(`No se guardaron los cambios: ${error.message}`, true);
+    return false;
   }
 }
 
@@ -112,6 +127,101 @@ function summaryCard(label, value, accent) {
   </article>`;
 }
 
+function metricCard(label, value, accent) {
+  return `<article class="card summary-card" style="--accent:${accent}">
+    <span class="summary-label">${label}</span>
+    <strong class="summary-value">${value}</strong>
+  </article>`;
+}
+
+function formatOdometer(value) {
+  return Number(value).toLocaleString("es-PE");
+}
+
+function currentOdometer() {
+  let latest = state.vehicle?.initialOdometer ?? null;
+  state.maintenance.forEach((record) => {
+    if (latest === null || record.odometer > latest) latest = record.odometer;
+  });
+  return latest;
+}
+
+function mileageHistory() {
+  const baseline = {
+    id: "vehicle-start",
+    date: state.vehicle.registeredAt,
+    service: "Inicio",
+    odometer: state.vehicle.initialOdometer,
+    notes: "",
+  };
+  return [...state.maintenance, baseline];
+}
+
+function vehicleFormFields(vehicle = null) {
+  return `<div class="form-grid">
+    <label class="field">Marca del vehículo
+      <input name="brand" type="text" maxlength="60" autocomplete="organization"
+        placeholder="Ejemplo: Toyota" value="${escapeHtml(vehicle?.brand || "")}" required>
+    </label>
+    <label class="field">Kilometraje inicial (km)
+      <input name="initialOdometer" type="text" inputmode="numeric" pattern="[0-9]*"
+        placeholder="Ejemplo: 45200" value="${vehicle?.initialOdometer ?? ""}" required>
+    </label>
+  </div>`;
+}
+
+function renderVehicleSetup() {
+  const vehicle = state.vehicle;
+  return `<div class="setup-shell">
+    <section class="setup-card">
+      <div class="setup-brand"><span class="brand-mark">J</span><strong>JAGE</strong></div>
+      <span class="setup-kicker">${vehicle?.brand ? "ACTUALIZACIÓN DEL VEHÍCULO" : "CONFIGURACIÓN INICIAL"}</span>
+      <h1>${vehicle?.brand ? "Corrige tu kilometraje" : "Empecemos con tu vehículo"}</h1>
+      <p class="setup-copy">Registra la marca y el kilometraje que muestra hoy tu tablero. Desde ahí llevaremos el control de tus servicios.</p>
+      <form id="vehicle-setup-form">
+        ${vehicleFormFields(vehicle)}
+        <p class="form-error" id="vehicle-setup-error" hidden></p>
+        <button class="button setup-submit" type="submit">Guardar y entrar a JAGE</button>
+      </form>
+      <p class="setup-footnote">Tu información queda en este teléfono. Tus movimientos y mantenimientos anteriores se conservan.</p>
+    </section>
+  </div>`;
+}
+
+function renderDataProtection() {
+  return `${pageHeading("Datos protegidos", "JAGE no pudo validar la información guardada y bloqueó los cambios para proteger tu historial.")}
+    <section class="panel">
+      <p class="backup-note">${escapeHtml(loadError)}</p>
+      <p class="subtitle">No elimines los datos del navegador si no tienes un respaldo. Si guardaste una copia, conserva este mensaje y recupera el archivo en un dispositivo donde JAGE pueda abrirlo.</p>
+    </section>`;
+}
+
+function renderVehicleProfile() {
+  const vehicle = state.vehicle;
+  return `<section class="vehicle-profile">
+    <div class="vehicle-profile-heading">
+      <div>
+        <span class="section-eyebrow">TU VEHÍCULO</span>
+        <h2>${escapeHtml(vehicle.brand)}</h2>
+        <p>Inicio: ${formatOdometer(vehicle.initialOdometer)} km · ${displayDate(vehicle.registeredAt)}</p>
+      </div>
+      <span class="vehicle-status">ACTIVO</span>
+    </div>
+    <details class="vehicle-edit">
+      <summary>Editar marca o kilometraje inicial</summary>
+      <form id="vehicle-edit-form">
+        ${vehicleFormFields(vehicle)}
+        <p class="form-error" id="vehicle-edit-error" hidden></p>
+        <div class="actions"><button class="button secondary" type="submit">Guardar cambios</button></div>
+      </form>
+    </details>
+    <div class="vehicle-delete-row">
+      <button class="text-button danger-text" type="button" id="delete-initial-odometer">Borrar kilometraje inicial</button>
+      <span>El historial de servicios no se borra.</span>
+    </div>
+  </section>`;
+}
+
 function renderHome() {
   const today = localDate();
   const income = calculateIncome(state.movements, today);
@@ -120,7 +230,22 @@ function renderHome() {
   const assigned = pocketBalance(state.movements, "Sueldo personal");
   const maintenance = pocketBalance(state.movements, "Mantenimiento");
   const operational = pocketBalance(state.movements, "Dinero operativo");
-  return `${pageHeading(`Resumen de ${modeName()}`, "Anota lo que recibes y gastas; tus totales se calculan automáticamente.")}
+  const odometer = currentOdometer();
+  return `${pageHeading(`Resumen de ${modeName()}`, "Todo el control de tu vehículo, claro y en un solo lugar.")}
+    <section class="vehicle-hero">
+      <div class="hero-vehicle-copy">
+        <span class="hero-eyebrow">MI VEHÍCULO</span>
+        <h2>${escapeHtml(state.vehicle.brand)}</h2>
+        <p>JAGE cuida cada kilómetro contigo.</p>
+      </div>
+      <div class="hero-odometer">
+        <span>KILOMETRAJE ACTUAL</span>
+        <strong>${formatOdometer(odometer)}<small>km</small></strong>
+        <span>Inicio ${formatOdometer(state.vehicle.initialOdometer)} km
+          <b>·</b> +${formatOdometer(odometer - state.vehicle.initialOdometer)} km registrados</span>
+      </div>
+      <span class="hero-orbit" aria-hidden="true"></span>
+    </section>
     <div class="grid summary-grid">
       ${summaryCard("Ingresos de hoy", income, "#27835e")}
       ${summaryCard("Gastos de hoy", expenses, "#c45d4d")}
@@ -131,9 +256,10 @@ function renderHome() {
     </div>
     <section class="panel">
       <h2>¿Qué deseas hacer?</h2>
-      <p class="subtitle">Registra tus ingresos y gastos juntos en una sola pantalla.</p>
+      <p class="subtitle">Tus accesos rápidos están siempre a mano en el botón flotante.</p>
       <div class="actions">
-        <button class="button" type="button" data-tab="registro">Registrar movimientos</button>
+        <button class="button" type="button" data-tab="taxi">Registrar movimientos</button>
+        <button class="button secondary" type="button" data-tab="mantenimiento">Anotar mantenimiento</button>
         <button class="button secondary" type="button" data-tab="historial">Ver historial</button>
       </div>
     </section>`;
@@ -151,8 +277,7 @@ function entryFields(categories, kind) {
 }
 
 function renderEntryForm() {
-  return `${pageHeading("Registrar movimientos", "Escribe los montos. El resumen se actualizará automáticamente.")}
-    <form class="panel" id="entry-form">
+  return `<form class="panel" id="entry-form">
       <div class="entry-groups">
         <section class="entry-group income-group">
           <h2>Ingresos de hoy</h2>
@@ -173,6 +298,20 @@ function renderEntryForm() {
         <button class="button" type="submit">Guardar movimientos de hoy</button>
       </div>
     </form>`;
+}
+
+function renderTaxi() {
+  return `${pageHeading("Taxi", "Registra tus ingresos y gastos. Elige Taxi o Colectivo; ambos usan el mismo historial.")}
+    <section class="service-mode-panel" aria-label="Modalidad del servicio">
+      <span class="service-mode-label">Modalidad</span>
+      <div class="mode-toggle" role="group" aria-label="Modalidad dentro de Taxi">
+        <button class="mode-option ${mode === "taxi" ? "active" : ""}" type="button"
+          data-mode="taxi" aria-pressed="${mode === "taxi"}">Taxi</button>
+        <button class="mode-option ${mode === "colectivo" ? "active" : ""}" type="button"
+          data-mode="colectivo" aria-pressed="${mode === "colectivo"}">Colectivo</button>
+      </div>
+    </section>
+    ${renderEntryForm()}`;
 }
 
 function renderPockets() {
@@ -252,9 +391,138 @@ function renderHistory() {
       </table>
     </div>
     <section class="panel history-actions">
-      <p class="subtitle">Eliminar los movimientos también reinicia los saldos de Taxi y Colectivo. Tu sueldo objetivo se conservará.</p>
+      <p class="subtitle">Esto elimina solo los movimientos y saldos de Taxi y Colectivo. El historial de mantenimiento y tu sueldo objetivo se conservarán.</p>
       <button class="button danger" type="button" id="clear-history"
         ${state.movements.length ? "" : "disabled"}>Eliminar todo el historial</button>
+    </section>`;
+}
+
+function mileageChart(records) {
+  if (!records.length) {
+    return `<p class="empty-state">Registra un mantenimiento con kilometraje para comenzar el gráfico.</p>`;
+  }
+  const ordered = [...records].sort((a, b) => a.date.localeCompare(b.date)
+    || a.odometer - b.odometer);
+  const width = 720;
+  const height = 270;
+  const left = 64;
+  const right = 20;
+  const top = 24;
+  const bottom = 54;
+  const minimum = Math.min(...ordered.map((record) => record.odometer));
+  const maximum = Math.max(...ordered.map((record) => record.odometer));
+  const range = maximum - minimum || 1;
+  const points = ordered.map((record, index) => {
+    const x = ordered.length === 1
+      ? (left + width - right) / 2
+      : left + ((width - left - right) * index) / (ordered.length - 1);
+    const y = top + ((maximum - record.odometer) / range) * (height - top - bottom);
+    return { x, y, record };
+  });
+  const polyline = points.map((point) => `${point.x},${point.y}`).join(" ");
+  const circles = points.map(({ x, y, record }) => `
+    <circle cx="${x}" cy="${y}" r="5" class="chart-point">
+      <title>${record.odometer.toLocaleString("es-PE")} km, ${displayDate(record.date)}</title>
+    </circle>`).join("");
+  const labels = points.map(({ x, record }) => `
+    <text x="${x}" y="${height - 20}" text-anchor="middle">${displayDate(record.date).slice(0, 5)}</text>`)
+    .join("");
+  return `<div class="chart-scroll">
+    <svg class="mileage-chart" viewBox="0 0 ${width} ${height}" role="img"
+      aria-label="Gráfico del kilometraje inicial y de los servicios registrados">
+      <line x1="${left}" y1="${top}" x2="${left}" y2="${height - bottom}" class="chart-axis"></line>
+      <line x1="${left}" y1="${height - bottom}" x2="${width - right}" y2="${height - bottom}" class="chart-axis"></line>
+      <text x="${left - 8}" y="${top + 5}" text-anchor="end">${maximum.toLocaleString("es-PE")}</text>
+      <text x="${left - 8}" y="${height - bottom}" text-anchor="end">${minimum.toLocaleString("es-PE")}</text>
+      ${points.length > 1 ? `<polyline points="${polyline}" class="chart-line"></polyline>` : ""}
+      ${circles}${labels}
+      <text x="15" y="${height / 2}" class="chart-unit">km</text>
+    </svg>
+  </div>`;
+}
+
+function renderMaintenanceRecords(records) {
+  if (!records.length) {
+    return `<p class="empty-state">Todavía no hay mantenimientos registrados.</p>`;
+  }
+  return [...records].sort((a, b) => b.date.localeCompare(a.date)).map((record) => `
+    <article class="maintenance-record">
+      <div class="maintenance-record-heading">
+        <div><h3>${escapeHtml(record.service)}</h3><span>${displayDate(record.date)}</span></div>
+        <strong>${record.odometer.toLocaleString("es-PE")} km</strong>
+      </div>
+      ${record.notes ? `<p>${escapeHtml(record.notes)}</p>` : ""}
+    </article>`).join("");
+}
+
+function renderMaintenance() {
+  const odometer = currentOdometer();
+  const mileageEntries = mileageHistory();
+  const reminders = state.maintenanceRemindersConfigured
+    ? state.maintenanceReminders
+    : suggestedMaintenanceReminders();
+  const reminderFields = SERVICE_REMINDER_DEFINITIONS.map((definition) => {
+    const saved = reminders.find((item) => item.id === definition.id);
+    return `<label class="field">${escapeHtml(definition.label)}
+      <input type="date" name="reminder-${definition.id}" value="${escapeHtml(saved?.dueDate || "")}">
+    </label>`;
+  }).join("");
+  const serviceOptions = MAINTENANCE_SERVICES.map((service) => (
+    `<option value="${escapeHtml(service)}">${escapeHtml(service)}</option>`
+  )).join("");
+  return `${pageHeading("Mantenimiento", "Guarda kilometraje, servicios y notas del mecánico en este dispositivo.")}
+    ${renderVehicleProfile()}
+    <div class="grid summary-grid">
+      ${metricCard("Kilometraje actual", `${formatOdometer(odometer)} km`, "#3c74b6")}
+      ${metricCard("Desde el inicio", `+${formatOdometer(odometer - state.vehicle.initialOdometer)} km`, "#765ca2")}
+      ${metricCard("Servicios registrados", String(state.maintenance.length), "#27835e")}
+      ${metricCard("Próximo aviso", reminders
+        .filter((reminder) => reminder.dueDate && reminder.dueDate >= localDate())
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+        .map((reminder) => `${escapeHtml(reminder.label)} · ${displayDate(reminder.dueDate)}`)[0] || "Sin fecha", "#c28b31")}
+    </div>
+    <section class="panel">
+      <h2>Registrar mantenimiento</h2>
+      <form id="maintenance-form">
+        <div class="form-grid">
+          <label class="field">Fecha
+            <input name="date" type="date" value="${localDate()}" required>
+          </label>
+          <label class="field">Servicio
+            <select name="service">${serviceOptions}</select>
+          </label>
+          <label class="field">Kilometraje (km)
+            <input name="odometer" type="text" inputmode="numeric" pattern="[0-9]*"
+              placeholder="Ejemplo: 45200" autocomplete="off" required>
+          </label>
+        </div>
+        <label class="field maintenance-notes">Apuntes u observación del mecánico
+          <textarea name="notes" rows="3" maxlength="2000"
+            placeholder="Qué revisó, qué recomienda o qué queda pendiente"></textarea>
+        </label>
+        <p class="form-error" id="maintenance-error" hidden></p>
+        <div class="actions"><button class="button" type="submit">Guardar mantenimiento</button></div>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Avisos de mantenimiento</h2>
+      <p class="subtitle">Fechas sugeridas: aceite en 18 días, bujías en 2 meses y mantenimiento mayor en 45 días. Puedes cambiarlas.</p>
+      <form id="reminder-form">
+        <div class="form-grid reminder-grid">${reminderFields}</div>
+        <p class="helper-text">Guarda las fechas antes de salir. En iPhone, abre el archivo descargado desde Archivos y confirma “Añadir todo”. En Android, impórtalo con una app de calendario compatible con .ics. El sonido depende de los ajustes de alertas de esa app.</p>
+        <div class="actions">
+          <button class="button secondary" type="button" id="save-reminders">Guardar fechas</button>
+          <button class="button" type="button" id="export-calendar">Guardar y descargar avisos</button>
+        </div>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Gráfico de kilometraje</h2>
+      ${mileageChart(mileageEntries)}
+    </section>
+    <section class="panel">
+      <h2>Historial de mantenimiento</h2>
+      <div class="maintenance-list">${renderMaintenanceRecords(state.maintenance)}</div>
     </section>`;
 }
 
@@ -304,16 +572,26 @@ function renderBackup() {
 }
 
 function render() {
-  tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === activeTab));
-  modeButtons.forEach((button) => {
-    const selected = button.dataset.mode === mode;
-    button.classList.toggle("active", selected);
-    button.setAttribute("aria-pressed", String(selected));
+  const setupRequired = !state.vehicle || state.vehicle.initialOdometer === null;
+  const locked = Boolean(loadError && setupRequired);
+  document.querySelector(".tabs").hidden = setupRequired || locked;
+  tabs.forEach((tab) => {
+    tab.hidden = setupRequired || locked;
+    tab.classList.toggle("active", tab.dataset.tab === activeTab);
   });
-  document.title = `JAGE | ${modeName()}`;
+  document.querySelector(".footer").hidden = setupRequired || locked;
+  quickActions.hidden = setupRequired || locked;
+  if (setupRequired || locked) {
+    setFabMenu(false);
+    document.title = `JAGE | ${locked ? "Datos protegidos" : "Tu vehículo"}`;
+    view.innerHTML = locked ? renderDataProtection() : renderVehicleSetup();
+    return;
+  }
+  document.title = `JAGE | ${activeTab === "mantenimiento" ? "Mantenimiento" : modeName()}`;
   const pages = {
     inicio: renderHome,
-    registro: renderEntryForm,
+    taxi: renderTaxi,
+    mantenimiento: renderMaintenance,
     bolsillos: renderPockets,
     historial: renderHistory,
     reportes: renderReports,
@@ -323,12 +601,21 @@ function render() {
 }
 
 function switchTab(tab) {
-  if (!["inicio", "registro", "bolsillos", "historial", "reportes", "respaldo"].includes(tab)) {
+  if (!state.vehicle || state.vehicle.initialOdometer === null) return;
+  if (!["inicio", "taxi", "mantenimiento", "bolsillos", "historial", "reportes", "respaldo"].includes(tab)) {
     return;
   }
+  setFabMenu(false);
   activeTab = tab;
   render();
   window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function setFabMenu(open) {
+  fabMenuOpen = open;
+  fabMenu.hidden = !open;
+  fabToggle.setAttribute("aria-expanded", String(open));
+  fabToggle.setAttribute("aria-label", open ? "Cerrar accesos rápidos" : "Abrir accesos rápidos");
 }
 
 function showFormError(message) {
@@ -366,6 +653,146 @@ function handleEntry(form) {
     commit(next, "Movimientos guardados. Tus totales ya están actualizados.");
   } catch (error) {
     showFormError(error.message);
+  }
+}
+
+function readVehicleForm(form, previousVehicle = null) {
+  const data = new FormData(form);
+  const brand = String(data.get("brand") || "").trim();
+  const odometerText = String(data.get("initialOdometer") || "").trim();
+  if (!brand || brand.length > 60) {
+    throw new Error("Escribe la marca del vehículo (máximo 60 caracteres).");
+  }
+  if (!/^\d+$/.test(odometerText)) {
+    throw new Error("Escribe el kilometraje inicial usando números enteros.");
+  }
+  const initialOdometer = Number(odometerText);
+  if (!Number.isSafeInteger(initialOdometer) || initialOdometer < 0) {
+    throw new Error("El kilometraje inicial debe ser un número entero válido.");
+  }
+  return {
+    brand,
+    initialOdometer,
+    registeredAt: previousVehicle?.registeredAt || localDate(),
+  };
+}
+
+function handleVehicleSetup(form) {
+  try {
+    const vehicle = readVehicleForm(form, state.vehicle);
+    activeTab = "inicio";
+    commit({ ...state, vehicle }, "Vehículo registrado. ¡Bienvenido a JAGE!");
+  } catch (error) {
+    const formError = view.querySelector("#vehicle-setup-error");
+    formError.textContent = error.message;
+    formError.hidden = false;
+  }
+}
+
+function handleVehicleEdit(form) {
+  try {
+    const vehicle = readVehicleForm(form, state.vehicle);
+    commit({ ...state, vehicle }, "Datos del vehículo actualizados.");
+  } catch (error) {
+    const formError = view.querySelector("#vehicle-edit-error");
+    formError.textContent = error.message;
+    formError.hidden = false;
+  }
+}
+
+function handleDeleteInitialOdometer() {
+  if (!state.vehicle || state.vehicle.initialOdometer === null) {
+    showNotice("No hay un kilometraje inicial para borrar.", true);
+    return;
+  }
+  const confirmed = window.confirm(
+    "Se borrará únicamente el kilometraje inicial. Luego podrás ingresarlo de nuevo. La marca, los servicios y tus finanzas se conservarán. ¿Continuar?",
+  );
+  if (!confirmed) return;
+  commit({
+    ...state,
+    vehicle: { ...state.vehicle, initialOdometer: null, registeredAt: null },
+  }, "Kilometraje inicial borrado. Vuelve a ingresarlo para continuar.");
+}
+
+function handleMaintenance(form) {
+  try {
+    const data = new FormData(form);
+    const date = data.get("date");
+    const service = data.get("service");
+    const odometerText = String(data.get("odometer") || "").trim();
+    const notes = String(data.get("notes") || "").trim();
+    if (!isValidIsoDate(date)) throw new Error("Selecciona una fecha válida.");
+    if (!MAINTENANCE_SERVICES.includes(service)) throw new Error("Selecciona un servicio válido.");
+    if (!/^\d+$/.test(odometerText)) throw new Error("Escribe el kilometraje usando números enteros.");
+    const odometer = Number(odometerText);
+    if (!Number.isSafeInteger(odometer) || odometer < 0) {
+      throw new Error("El kilometraje debe ser un número entero válido.");
+    }
+    if (notes.length > 2000) throw new Error("La observación no puede superar 2000 caracteres.");
+    const record = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      date,
+      service,
+      odometer,
+      notes,
+    };
+    commit(
+      { ...state, maintenance: [...state.maintenance, record] },
+      "Mantenimiento guardado con su kilometraje y observaciones.",
+    );
+  } catch (error) {
+    const formError = view.querySelector("#maintenance-error");
+    formError.textContent = error.message;
+    formError.hidden = false;
+  }
+}
+
+function saveReminders(download = false) {
+  try {
+    const form = view.querySelector("#reminder-form");
+    const data = new FormData(form);
+    const reminders = SERVICE_REMINDER_DEFINITIONS.map((definition) => {
+      const dueDate = String(data.get(`reminder-${definition.id}`) || "");
+      if (dueDate && !isValidIsoDate(dueDate)) {
+        throw new Error(`Selecciona una fecha válida para ${definition.label}.`);
+      }
+      return { id: definition.id, label: definition.label, dueDate };
+    });
+    const saved = commit(
+      {
+        ...state,
+        maintenanceReminders: reminders,
+        maintenanceRemindersConfigured: true,
+      },
+      "Fechas de mantenimiento guardadas.",
+    );
+    if (saved && download) downloadMaintenanceCalendar(reminders);
+  } catch (error) {
+    showNotice(error.message, true);
+  }
+}
+
+function downloadMaintenanceCalendar(reminders) {
+  try {
+    const upcoming = reminders.filter((reminder) => reminder.dueDate
+      && reminder.dueDate >= localDate());
+    if (!upcoming.length) {
+      showNotice("No hay avisos con fecha de hoy o futura para descargar.", true);
+      return;
+    }
+    const file = new Blob([createMaintenanceCalendar(upcoming)], {
+      type: "text/calendar;charset=utf-8",
+    });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `jage-mantenimiento-${localDate()}.ics`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showNotice("Archivo descargado. Ábrelo y confirma los avisos en Calendario.");
+  } catch (error) {
+    showNotice(`No se pudo crear el archivo de calendario: ${error.message}`, true);
   }
 }
 
@@ -444,7 +871,7 @@ function handleClearHistory() {
   if (!confirmed) return;
   commit(
     { ...state, movements: [] },
-    "Se eliminó todo el historial. El sueldo objetivo se conservó.",
+    "Se eliminaron los movimientos financieros. Se conservaron mantenimiento y sueldo objetivo.",
   );
 }
 
@@ -486,7 +913,7 @@ async function importFile(file) {
   if (!file) return;
   try {
     const imported = parseBackup(await file.text());
-    if (!window.confirm(`Se reemplazará el historial actual por ${imported.movements.length} movimientos. ¿Continuar?`)) {
+    if (!window.confirm(`Se reemplazará la información actual por ${imported.movements.length} movimientos y ${imported.maintenance.length} mantenimientos. ¿Continuar?`)) {
       return;
     }
     commit(imported, `Se importaron ${imported.movements.length} movimientos.`);
@@ -501,28 +928,50 @@ view.addEventListener("click", (event) => {
     switchTab(tabButton.dataset.tab);
     return;
   }
+  const modeButton = event.target.closest("[data-mode]");
+  if (modeButton && modeButton.dataset.mode !== mode) {
+    try {
+      if (loadError) throw new Error(loadError);
+      localStorage.setItem(MODE_STORAGE_KEY, modeButton.dataset.mode);
+      mode = modeButton.dataset.mode;
+      render();
+      showNotice(`Modo ${modeName()} activado. El historial y los saldos se comparten.`);
+    } catch (error) {
+      showNotice(`No se pudo cambiar de modalidad: ${error.message}`, true);
+    }
+    return;
+  }
   if (event.target.closest("#assign-salary")) handleAssignSalary();
   if (event.target.closest("#export-backup")) exportBackup();
   if (event.target.closest("#clear-history")) handleClearHistory();
+  if (event.target.closest("#delete-initial-odometer")) handleDeleteInitialOdometer();
+  if (event.target.closest("#save-reminders")) saveReminders();
+  if (event.target.closest("#export-calendar")) saveReminders(true);
 });
 
-document.querySelector(".mode-toggle").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-mode]");
-  if (!button || button.dataset.mode === mode) return;
-  try {
-    if (loadError) throw new Error(loadError);
-    localStorage.setItem(MODE_STORAGE_KEY, button.dataset.mode);
-    mode = button.dataset.mode;
-    render();
-    showNotice(`Modo ${modeName()} activado. El historial y los saldos se comparten.`);
-  } catch (error) {
-    showNotice(`No se pudo cambiar de modalidad: ${error.message}`, true);
+quickActions.addEventListener("click", (event) => {
+  if (event.target.closest("#fab-toggle")) {
+    setFabMenu(!fabMenuOpen);
+    return;
   }
+  const quickButton = event.target.closest("[data-quick-tab]");
+  if (quickButton) switchTab(quickButton.dataset.quickTab);
+});
+
+document.addEventListener("click", (event) => {
+  if (!quickActions.contains(event.target) && fabMenuOpen) setFabMenu(false);
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && fabMenuOpen) setFabMenu(false);
 });
 
 view.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (event.target.id === "vehicle-setup-form") handleVehicleSetup(event.target);
+  if (event.target.id === "vehicle-edit-form") handleVehicleEdit(event.target);
   if (event.target.id === "entry-form") handleEntry(event.target);
+  if (event.target.id === "maintenance-form") handleMaintenance(event.target);
   if (event.target.id === "salary-form") handleSalary(event.target);
   if (event.target.id === "transfer-form") handleTransfer(event.target);
 });

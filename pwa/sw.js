@@ -1,10 +1,11 @@
-const CACHE_NAME = "taxicontrol-static-v3";
+const CACHE_NAME = "taxicontrol-static-v5";
 const APP_FILES = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./model.mjs",
+  "./calendar.mjs",
   "./manifest.webmanifest",
   "./icon.svg",
   "./apple-touch-icon.png",

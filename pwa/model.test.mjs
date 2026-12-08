@@ -4,13 +4,17 @@ import {
   calculateExpenses,
   calculateIncome,
   createInitialState,
+  isValidIsoDate,
+  MAINTENANCE_SERVICES,
   monthlyTotals,
   parseAmount,
   parseLegacyText,
   pocketBalance,
   salaryAssignable,
+  suggestedMaintenanceReminders,
   validateState,
 } from "./model.mjs";
+import { createMaintenanceCalendar } from "./calendar.mjs";
 
 test("parses local currency input exactly to cents", () => {
   assert.equal(parseAmount("12,5"), 1250);
@@ -75,4 +79,71 @@ test("validates and imports the desktop text format", () => {
   assert.equal(imported.movements[0].description, "Aplicaciones");
   assert.equal(imported.movements[0].income, 1250);
   assert.equal(validateState(imported).movements.length, 1);
+});
+
+test("suggests editable maintenance dates and clamps calendar months", () => {
+  const reminders = suggestedMaintenanceReminders(new Date(2026, 0, 31));
+  assert.deepEqual(reminders.map(({ id, dueDate }) => [id, dueDate]), [
+    ["oil", "2026-02-18"],
+    ["spark-plugs", "2026-03-31"],
+    ["major", "2026-03-17"],
+  ]);
+  assert.equal(isValidIsoDate("2026-02-28"), true);
+  assert.equal(isValidIsoDate("2026-02-30"), false);
+});
+
+test("migrates older backups and validates maintenance data", () => {
+  const state = validateState({ salaryTarget: 10000, movements: [] });
+  assert.deepEqual(state.maintenance, []);
+  assert.equal(state.maintenanceReminders.length, 3);
+  assert.equal(state.maintenanceRemindersConfigured, false);
+  assert.equal(state.vehicle, null);
+
+  const record = {
+    id: "service-1",
+    date: "2026-03-04",
+    service: MAINTENANCE_SERVICES[0],
+    odometer: 45200,
+    notes: "Revisar filtro",
+  };
+  assert.deepEqual(validateState({
+    salaryTarget: 10000,
+    movements: [],
+    maintenance: [record],
+  }).maintenance, [record]);
+  assert.equal(validateState({
+    salaryTarget: 10000,
+    movements: [],
+    maintenanceReminders: [{ id: "oil", dueDate: "2026-03-22" }],
+  }).maintenanceRemindersConfigured, true);
+  assert.throws(() => validateState({
+    salaryTarget: 10000,
+    movements: [],
+    maintenance: [{ ...record, odometer: -1 }],
+  }), /mantenimiento inválido/);
+  assert.deepEqual(validateState({
+    salaryTarget: 10000,
+    movements: [],
+    vehicle: { brand: "Toyota", initialOdometer: 45200, registeredAt: "2026-03-04" },
+  }).vehicle, {
+    brand: "Toyota",
+    initialOdometer: 45200,
+    registeredAt: "2026-03-04",
+  });
+  assert.throws(() => validateState({
+    salaryTarget: 10000,
+    movements: [],
+    vehicle: { brand: "Toyota", initialOdometer: -1, registeredAt: "2026-03-04" },
+  }), /vehículo no son válidos/);
+});
+
+test("creates calendar alerts for maintenance reminders", () => {
+  const calendar = createMaintenanceCalendar([
+    { id: "oil", label: "Cambio de aceite", dueDate: "2026-03-22" },
+  ], new Date("2026-03-01T10:00:00Z"));
+  assert.match(calendar, /BEGIN:VEVENT/);
+  assert.match(calendar, /SUMMARY:JAGE - Cambio de aceite/);
+  assert.match(calendar, /DTSTART:20260322T090000/);
+  assert.match(calendar, /BEGIN:VALARM/);
+  assert.match(calendar, /END:VCALENDAR/);
 });
